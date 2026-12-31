@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Oxion — Быстрый браузер для Windows 11 на Rust</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            bgBase: '#09090b',
+            bgElevated: '#0f1117',
+            rust: {
+              400: '#fb923c',
+              500: '#f97316',
+              600: '#ea580c',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #09090b;
+      color: #f4f4f5;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Тонкая сетка на фоне */
+    .bg-grid-pattern {
+      background-size: 40px 40px;
+      background-image: 
+        linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    }
+
+    /* Свечение в стиле Rust + Indigo */
+    .hero-glow {
+      background: radial-gradient(circle at 50% 0%, rgba(249, 115, 22, 0.16) 0%, rgba(99, 102, 241, 0.08) 40%, rgba(9, 9, 11, 0) 75%);
+    }
+
+    .glass-card {
+      background: rgba(18, 20, 28, 0.65);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .glass-card:hover {
+      border-color: rgba(249, 115, 22, 0.35);
+      box-shadow: 0 12px 32px -12px rgba(249, 115, 22, 0.15);
+    }
+
+    .kbd-key {
+      background: linear-gradient(180deg, #27272a 0%, #18181b 100%);
+      border: 1px solid #3f3f46;
+      border-bottom-width: 2px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Кастомный скроллбар */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #09090b;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #27272a;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3f3f46;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-orange-500/30 selection:text-orange-200">
+
+  <!-- Навигация -->
+  <header class="fixed top-0 inset-x-0 z-40 border-b border-white/[0.06] bg-[#09090b]/85 backdrop-blur-xl">
+    <div class="bg-amber-500/10 border-b border-amber-500/25 text-amber-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1.5 flex items-center justify-center gap-2 text-[11px] sm:text-xs font-mono text-center">
+        <span class="inline-flex items-center justify-center w-4 h-4 rounded bg-amber-500/25 text-amber-300 font-bold shrink-0">!</span>
+        <span>Набросок-макет / концепт UI: реальный интерфейс Oxion v0.1.0-beta может отличаться от показанного на сайте.</span>
+      </div>
+    </div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <!-- Логотип -->
+      <a href="#" class="flex items-center gap-3 group">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center shadow-lg shadow-orange-500/20 group-hover:scale-105 transition-transform">
+          <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+            <circle cx="12" cy="12" r="8" />
+            <path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke-linecap="round" />
+            <circle cx="12" cy="12" r="2.5" fill="currentColor" />
+          </svg>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="font-bold text-lg tracking-tight text-white">Oxion</span>
+          <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-400 border border-orange-500/20">BETA</span>
+        </div>
+      </a>
+
+      <!-- Навигационные ссылки -->
+      <nav class="hidden md:flex items-center gap-8 text-sm font-medium text-zinc-400">
+        <a href="#features" class="hover:text-white transition-colors">Возможности</a>
+        <a href="#architecture" class="hover:text-white transition-colors">Архитектура</a>
+        <a href="#shortcuts" class="hover:text-white transition-colors">Горячие клавиши</a>
+        <a href="#download" class="hover:text-white transition-colors">Системные требования</a>
+      </nav>
+
+      <!-- Кнопки в шапке -->
+      <div class="flex items-center gap-3">
+        <a href="https://github.com/dimademidov371-gif/oxion-browser-open-beta" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium text-zinc-300 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] transition-all">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <button onclick="openDownloadModal()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-400 hover:to-amber-500 shadow-lg shadow-orange-500/20 transition-all cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          <span>Скачать</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Главный экран (Hero) -->
+  <section class="relative pt-32 pb-20 sm:pt-40 sm:pb-28 bg-grid-pattern overflow-hidden">
+    <div class="absolute inset-0 hero-glow pointer-events-none"></div>
+
+    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <!-- Бейдж версии -->
+      <div class="flex justify-center mb-6">
+        <div class="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-zinc-900/90 border border-white/10 shadow-inner">
+          <span class="w-2 h-2 rounded-full bg-orange-500 animate-pulse"></span>
+          <span class="text-xs sm:text-sm font-mono text-zinc-300">Open Beta • v0.1.0 • Windows 11</span>
+        </div>
+      </div>
+
+      <!-- Заголовок и подзаголовок -->
+      <div class="text-center max-w-4xl mx-auto">
+        <h1 class="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white leading-[1.08]">
+          Oxion — браузер нового поколения на
+          <span class="bg-gradient-to-r from-orange-400 via-amber-400 to-orange-500 bg-clip-text text-transparent">Rust</span>
+        </h1>
+        <p class="mt-6 text-base sm:text-xl text-zinc-400 max-w-2xl mx-auto leading-relaxed">
+          Создан с нуля на Rust для Windows 11. Вертикальные вкладки, рабочие пространства, режим Split View и встроенная блокировка рекламы без лишнего потребления памяти.
+        </p>
+
+        <!-- Кнопки действия -->
+        <div class="mt-9 flex flex-col sm:flex-row items-center justify-center gap-4">
+          <button onclick="openDownloadModal()" class="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-7 py-3.5 rounded-2xl text-base font-semibold text-white bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-400 hover:to-amber-500 shadow-xl shadow-orange-500/25 hover:shadow-orange-500/40 transition-all cursor-pointer">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"/></svg>
+            <span>Скачать для Windows 11 (x64)</span>
+          </button>
+          <a href="https://github.com/dimademidov371-gif/oxion-browser-open-beta" target="_blank" rel="noopener noreferrer" class="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-2xl text-base font-semibold text-zinc-200 bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 hover:border-white/20 transition-all">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
+            <span>GitHub Репозиторий</span>
+          </a>
+        </div>
+
+        <p class="mt-4 text-xs text-zinc-500 font-mono">
+          Portable x64 • На базе tao, wry и системного WebView2 • Apache-2.0
+        </p>
+      </div>
+
+      <!-- ИНТЕРАКТИВНОЕ ОКНО БРАУЗЕРА OXION -->
+      <div class="mt-14 sm:mt-16 max-w-6xl mx-auto">
+        <div class="mb-3 px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+          <div class="flex items-start sm:items-center gap-2.5 text-amber-200">
+            <span class="inline-flex items-center justify-center px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 font-mono text-[11px] font-semibold text-amber-300 shrink-0">
+              ⚠ НАБРОСОК-МАКЕТ
+            </span>
+            <span>
+              Это интерактивный концепт UI, а не скриншот реального окна. В текущей сборке <strong>v0.1.0-beta</strong> вёрстка, счётчики и элементы могут отличаться.
+            </span>
+          </div>
+          <span class="font-mono text-[11px] text-amber-300/80 shrink-0">Концепт UI • не 1:1</span>
+        </div>
+
+        <div class="flex items-center justify-between mb-3 px-1">
+          <span class="text-xs font-mono text-zinc-400 flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
+            Интерактивное демо макета — кликайте по вкладкам, пространствам, Split View и щиту Adblock
+          </span>
+          <span class="hidden sm:inline text-xs font-mono text-zinc-500">Windows 11 Concept</span>
+        </div>
+
+        <p class="mt-4 text-xs text-zinc-500 font-mono">
+          Portable x64 • ~14.2 МБ • На базе tao, wry и системного WebView2
+        </p>
+      </div>
+
+      <!-- ИНТЕРАКТИВНОЕ ОКНО БРАУЗЕРА OXION -->
+      <div class="mt-14 sm:mt-16 max-w-6xl mx-auto">
+        <div class="flex items-center justify-between mb-3 px-1">
+          <span class="text-xs font-mono text-zinc-400 flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
+            Интерактивное демо интерфейса — кликайте по вкладкам, пространствам, Split View и щиту Adblock
+          </span>
+          <span class="hidden sm:inline text-xs font-mono text-zinc-500">Windows 11 Mica Style</span>
+        </div>
+
+        <!-- Каркас окна Windows 11 -->
+        <div class="rounded-2xl border border-white/15 bg-[#0e1016] shadow-[0_25px_80px_-15px_rgba(0,0,0,0.85)] overflow-hidden">
+          
+          <!-- Верхняя панель окна (Titlebar + Адресная строка + Инструменты) -->
+          <div class="h-12 px-3 sm:px-4 bg-[#13161f] border-b border-white/[0.07] flex items-center justify-between gap-3">
+            <!-- Навигация -->
+            <div class="flex items-center gap-1.5">
+              <button onclick="simulateNav('back')" title="Назад (Alt+Left)" class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+              </button>
+              <button onclick="simulateNav('forward')" title="Вперёд (Alt+Right)" class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+              </button>
+              <button onclick="simulateReload()" title="Обновить (Ctrl+R)" class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer">
+                <svg id="reload-icon" class="w-4 h-4 transition-transform duration-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+              </button>
+            </div>
+
+            <!-- Омнибокс / URL -->
+            <div class="flex-1 max-w-xl flex items-center justify-between px-3 py-1.5 rounded-xl bg-[#090b10] border border-white/[0.08] text-xs font-mono text-zinc-300">
+              <div class="flex items-center gap-2 truncate">
+                <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                <span id="browser-url" class="truncate text-zinc-200">https://doc.rust-lang.org/book/</span>
+              </div>
+              <span class="hidden sm:inline-block text-[10px] text-zinc-500 ml-2">Ctrl+L</span>
+            </div>
+
+            <!-- Правая группа: Split View, Adblock Shield, Кнопки окна Win11 -->
+            <div class="flex items-center gap-2">
+              <!-- Кнопка Split View -->
+              <button id="split-toggle-btn" onclick="toggleSplitView()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/[0.04] hover:bg-white/[0.09] text-zinc-300 border border-white/[0.08] transition-all cursor-pointer" title="Переключить Split View (Ctrl+Shift+S)">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+                <span class="hidden sm:inline">Split View</span>
+              </button>
+
+              <!-- Кнопка Adblock -->
+              <button id="adblock-toggle-btn" onclick="toggleAdblock()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono bg-orange-500/15 text-orange-400 border border-orange-500/30 hover:bg-orange-500/25 transition-all cursor-pointer" title="Встроенный Adblock на Rust">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                <span id="adblock-count">24</span>
+              </button>
+
+              <!-- Кнопки управления окном Windows 11 -->
+              <div class="hidden md:flex items-center gap-1 pl-2 border-l border-white/[0.08] text-zinc-500">
+                <span class="w-6 h-6 flex items-center justify-center rounded hover:bg-white/5 text-xs">—</span>
+                <span class="w-6 h-6 flex items-center justify-center rounded hover:bg-white/5 text-xs">□</span>
+                <span class="w-6 h-6 flex items-center justify-center rounded hover:bg-red-500/80 hover:text-white text-xs">✕</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Основное тело браузера: Боковая панель + Контент -->
+          <div class="flex flex-col md:flex-row min-h-[430px]">
+            
+            <!-- Сайдбар с Workspaces и вертикальными вкладками -->
+            <aside class="w-full md:w-64 bg-[#10131b] border-b md:border-b-0 md:border-r border-white/[0.07] p-3 flex flex-col justify-between shrink-0">
+              <div>
+                <!-- Переключатель рабочих пространств (Workspaces) -->
+                <div class="text-[11px] font-mono uppercase tracking-wider text-zinc-500 px-2 mb-2">
+                  Workspaces
+                </div>
+                <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#090b10] border border-white/[0.06] mb-4">
+                  <button onclick="switchWorkspace('home')" id="ws-btn-home" class="ws-btn px-2 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer bg-orange-500/20 text-orange-300 border border-orange-500/30">
+                    Дом
+                  </button>
+                  <button onclick="switchWorkspace('work')" id="ws-btn-work" class="ws-btn px-2 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-white transition-all cursor-pointer">
+                    Работа
+                  </button>
+                  <button onclick="switchWorkspace('games')" id="ws-btn-games" class="ws-btn px-2 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-white transition-all cursor-pointer">
+                    Игры
+                  </button>
+                </div>
+
+                <!-- Заголовок вкладок + Новая вкладка -->
+                <div class="flex items-center justify-between px-2 mb-2">
+                  <span class="text-[11px] font-mono uppercase tracking-wider text-zinc-500">Вертикальные вкладки</span>
+                  <button onclick="addDemoTab()" class="text-xs text-zinc-400 hover:text-orange-400 font-mono px-1.5 py-0.5 rounded hover:bg-white/5 transition-colors cursor-pointer" title="Новая вкладка (Ctrl+T)">
+                    + New
+                  </button>
+                </div>
+
+                <!-- Список вертикальных вкладок -->
+                <div id="vertical-tabs-list" class="space-y-1">
+                  <!-- Заполняется через JS -->
+                </div>
+              </div>
+
+              <!-- Нижняя панель сайдбара (память и профиль) -->
+              <div class="mt-6 pt-3 border-t border-white/[0.06] flex items-center justify-between px-2 text-[11px] font-mono text-zinc-500">
+                <span class="flex items-center gap-1.5">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                  Блоков: <strong id="sidebar-blocks" class="text-zinc-300 font-normal">0+</strong>
+                </span>
+                <span>v0.1.0-beta</span>
+              </div>
+            </aside>
+
+            <!-- Область просмотра веб-страниц (одна или две панели в Split View) -->
+            <main id="browser-viewport" class="flex-1 bg-[#0b0d13] p-4 sm:p-6 grid grid-cols-1 gap-4">
+              <!-- Левая / основная панель -->
+              <div id="pane-primary" class="rounded-xl border border-white/[0.08] bg-[#12151f] p-5 flex flex-col justify-between relative overflow-hidden">
+                <div>
+                  <div class="flex items-center justify-between mb-4">
+                    <span id="pane1-badge" class="text-[11px] font-mono px-2.5 py-1 rounded-md bg-orange-500/10 text-orange-400 border border-orange-500/20">
+                      Активная вкладка
+                    </span>
+                    <span id="pane1-adblock-status" class="text-[11px] font-mono text-emerald-400">
+                      ✓ Заблокировано 24 трекера
+                    </span>
+                  </div>
+                  <h3 id="pane1-title" class="text-xl sm:text-2xl font-bold text-white mb-2">
+                    The Rust Programming Language
+                  </h3>
+                  <p id="pane1-desc" class="text-sm text-zinc-400 leading-relaxed max-w-2xl">
+                    Официальная документация языка Rust. Управление памятью без сборщика мусора, безопасная многопоточность и максимальная производительность нативного кода.
+                  </p>
+                </div>
+
+                <!-- Имитация контента страницы -->
+                <div id="pane1-content" class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div class="p-3.5 rounded-lg bg-[#0b0d13] border border-white/[0.06]">
+                    <div class="text-xs font-mono text-orange-400 mb-1">cargo build --release</div>
+                    <div class="text-xs text-zinc-400">Оптимизация LTO + strip для минимального размера бинарного файла Oxion.</div>
+                  </div>
+                  <div class="p-3.5 rounded-lg bg-[#0b0d13] border border-white/[0.06]">
+                    <div class="text-xs font-mono text-indigo-400 mb-1">tao + wry + WebView2</div>
+                    <div class="text-xs text-zinc-400">Нативный цикл событий Windows 11 и аппаратный рендеринг страниц.</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Правая панель для Split View (скрыта по умолчанию) -->
+              <div id="pane-secondary" class="hidden rounded-xl border border-indigo-500/30 bg-[#12151f] p-5 flex-col justify-between relative overflow-hidden">
+                <div>
+                  <div class="flex items-center justify-between mb-4">
+                    <span class="text-[11px] font-mono px-2.5 py-1 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                      Split View • Вторая панель
+                    </span>
+                    <button onclick="toggleSplitView()" class="text-xs text-zinc-400 hover:text-white cursor-pointer">Закрыть ✕</button>
+                  </div>
+                  <h3 class="text-lg sm:text-xl font-bold text-white mb-2">
+                    GitHub — oxion-browser / oxion
+                  </h3>
+                  <p class="text-sm text-zinc-400 leading-relaxed">
+                    Удобно читать документацию слева и одновременно проверять pull-реквесты или код справа без переключения окон.
+                  </p>
+                </div>
+
+                <div class="mt-6 p-3.5 rounded-lg bg-[#0b0d13] border border-white/[0.06] font-mono text-xs text-zinc-300 space-y-1.5">
+                  <div class="flex justify-between"><span class="text-zinc-500">src/main.rs</span><span class="text-emerald-400">tao + wry IPC</span></div>
+                  <div class="flex justify-between"><span class="text-zinc-500">ui/index.html</span><span class="text-orange-400">UI & Workspaces</span></div>
+                  <div class="flex justify-between"><span class="text-zinc-500">%LOCALAPPDATA%\Oxion</span><span class="text-indigo-400">Session Storage</span></div>
+                </div>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Секция возможностей (Bento Grid) -->
+  <section id="features" class="py-20 sm:py-28 border-t border-white/[0.06]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-2xl">
+        <span class="text-xs font-mono uppercase tracking-widest text-orange-400">Возможности Oxion</span>
+        <h2 class="mt-3 text-3xl sm:text-4xl font-bold text-white tracking-tight">
+          Ничего лишнего. Только инструменты для фокуса и скорости.
+        </h2>
+        <p class="mt-4 text-zinc-400 text-base sm:text-lg">
+          Каждая функция спроектирована так, чтобы экономить место на экране и системные ресурсы Windows 11.
+        </p>
+      </div>
+
+      <!-- Bento сетка из 6 карточек -->
+      <div class="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        
+        <!-- 1. Вертикальные вкладки -->
+        <div class="glass-card rounded-2xl p-6 sm:p-7 flex flex-col justify-between">
+          <div>
+            <div class="w-11 h-11 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400 mb-5">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="5" y1="8" x2="7" y2="8"/><line x1="5" y1="12" x2="7" y2="12"/><line x1="5" y1="16" x2="7" y2="16"/></svg>
+            </div>
+            <h3 class="text-lg font-bold text-white mb-2">Вертикальные вкладки</h3>
+            <p class="text-sm text-zinc-400 leading-relaxed">
+              Заголовки страниц всегда читаемы, даже если у вас открыто 40 вкладок одновременно. Никаких микроскопических иконок в верхней полосе.
+            </p>
+          </div>
+          <div class="mt-6 pt-4 border-t border-white/[0.06] text-xs font-mono text-zinc-500">
+            Полный обзор заголовков и фавиконок
+          </div>
+        </div>
+
+        <!-- 2. Рабочие пространства (Workspaces) -->
+        <div class="glass-card rounded-2xl p-6 sm:p-7 flex flex-col justify-between">
+          <div>
+            <div class="w-11 h-11 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 mb-5">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+            </div>
+            <h3 class="text-lg font-bold text-white mb-2">Рабочие пространства</h3>
+            <p class="text-sm text-zinc-400 leading-relaxed">
+              Разделяйте работу, разработку, учёбу и личные задачи в один клик. Сессии автоматически сохраняются и восстанавливаются при запуске.
+            </p>
+          </div>
+          <div class="mt-6 pt-4 border-t border-white/[0.06] text-xs font-mono text-zinc-500">
+            Автосохранение в %LOCALAPPDATA%\Oxion
+          </div>
+        </div>
+
+        <!-- 3. Режим Split View -->
+        <div class="glass-card rounded-2xl p-6 sm:p-7 flex flex-col justify-between">
+          <div>
+            <div class="w-11 h-11 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 mb-5">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+            </div>
+            <h3 class="text-lg font-bold text-white mb-2">Режим Split View</h3>
+            <p class="text-sm text-zinc-400 leading-relaxed">
+              Открывайте два сайта бок о бок в одном окне браузера. Идеально для работы с документацией, кодом, статьями и заметками.
+            </p>
+          </div>
+          <div class="mt-6 pt-4 border-t border-white/[0.06] text-xs font-mono text-zinc-500">
+            Мгновенное разделение экрана
+          </div>
+        </div>
+
+        <!-- 4. Встроенный Adblock -->
+        <div class="glass-card rounded-2xl p-6 sm:p-7 flex flex-col justify-between">
+          <div>
+            <div class="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 mb-5">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+            </div>
+            <h3 class="text-lg font-bold text-white mb-2">Встроенный Adblock</h3>
+            <p class="text-sm text-zinc-400 leading-relaxed">
+              Фильтрация баннеров, всплывающих окон и трекеров на уровне движка на базе крейта <code class="text-zinc-200 font-mono">adblock</code> без сторонних расширений.
+            </p>
+          </div>
+          <div class="mt-6 pt-4 border-t border-white/[0.06] text-xs font-mono text-zinc-500">
+            Списки EasyList & EasyPrivacy из коробки
+          </div>
+        </div>
+
+        <!-- 5. Нативная производительность Rust -->
+        <div class="glass-card rounded-2xl p-6 sm:p-7 flex flex-col justify-between">
+          <div>
+            <div class="w-11 h-11 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 mb-5">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            </div>
+            <h3 class="text-lg font-bold text-white mb-2">Нативная скорость Rust</h3>
+            <p class="text-sm text-zinc-400 leading-relaxed">
+              Никакого Electron. Оболочка написана на чистом Rust с использованием <code class="text-zinc-200 font-mono">tao</code> и <code class="text-zinc-200 font-mono">wry</code> поверх системного WebView2 в Windows 11.
+            </p>
+          </div>
+          <div class="mt-6 pt-4 border-t border-white/[0.06] text-xs font-mono text-zinc-500">
+            Мгновенный холодный старт &lt; 200 мс
+          </div>
+        </div>
+
+        <!-- 6. Горячие клавиши -->
+        <div class="glass-card rounded-2xl p-6 sm:p-7 flex flex-col justify-between">
+          <div>
+            <div class="w-11 h-11 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 mb-5">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" stroke-linecap="round"/></svg>
+            </div>
+            <h3 class="text-lg font-bold text-white mb-2">Управление с клавиатуры</h3>
+            <p class="text-sm text-zinc-400 leading-relaxed">
+              Продуманные шорткаты для создания вкладок, переключения рабочих пространств, фокуса на адресной строке и навигации без мыши.
+            </p>
+          </div>
+          <div class="mt-6 pt-4 border-t border-white/[0.06] text-xs font-mono text-zinc-500">
+            Keyboard-first рабочий процесс
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- Архитектура и Горячие клавиши -->
+  <section id="architecture" class="py-20 sm:py-24 border-t border-white/[0.06] bg-[#0b0d12]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+        
+        <!-- Левая колонка: Стек технологий -->
+        <div class="lg:col-span-6">
+          <span class="text-xs font-mono uppercase tracking-widest text-orange-400">Под капотом</span>
+          <h2 class="mt-3 text-3xl font-bold text-white tracking-tight">
+            Архитектура без компромиссов
+          </h2>
+          <p class="mt-4 text-zinc-400 text-sm sm:text-base leading-relaxed">
+            Oxion не тащит за собой сотни мегабайт дублирующегося движка Chromium. Он использует системный компонент Microsoft Edge WebView2, встроенный в Windows 11, а всю логику вкладок, блокировки рекламы и хранения данных выполняет скомпилированный Rust-код.
+          </p>
+
+          <div class="mt-8 space-y-3 font-mono text-sm">
+            <div class="p-4 rounded-xl bg-zinc-900/90 border border-white/[0.07] flex items-center justify-between">
+              <div>
+                <span class="text-orange-400 font-semibold">tao + wry</span>
+                <p class="text-xs text-zinc-400 font-sans mt-0.5">Управление окнами Windows, системными событиями и WebView IPC</p>
+              </div>
+              <span class="text-xs px-2.5 py-1 rounded bg-white/[0.05] text-zinc-300">Core UI</span>
+            </div>
+
+            <div class="p-4 rounded-xl bg-zinc-900/90 border border-white/[0.07] flex items-center justify-between">
+              <div>
+                <span class="text-emerald-400 font-semibold">adblock</span>
+                <p class="text-xs text-zinc-400 font-sans mt-0.5">Встроенный Rust-движок фильтрации рекламы и трекеров</p>
+              </div>
+              <span class="text-xs px-2.5 py-1 rounded bg-white/[0.05] text-zinc-300">Privacy</span>
+            </div>
+
+            <div class="p-4 rounded-xl bg-zinc-900/90 border border-white/[0.07] flex items-center justify-between">
+              <div>
+                <span class="text-indigo-400 font-semibold">%LOCALAPPDATA%\Oxion\</span>
+                <p class="text-xs text-zinc-400 font-sans mt-0.5">Локальное хранение сессий, рабочих пространств и настроек</p>
+              </div>
+              <span class="text-xs px-2.5 py-1 rounded bg-white/[0.05] text-zinc-300">Local-first</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Правая колонка: Шпаргалка горячих клавиш -->
+        <div id="shortcuts" class="lg:col-span-6 glass-card rounded-2xl p-6 sm:p-8">
+          <div class="flex items-center justify-between mb-6">
+            <div>
+              <h3 class="text-xl font-bold text-white">Горячие клавиши</h3>
+              <p class="text-xs text-zinc-400 mt-1">Быстрое управление браузером Oxion</p>
+            </div>
+            <span class="text-xs font-mono px-2.5 py-1 rounded-md bg-white/[0.05] text-zinc-300">Windows</span>
+          </div>
+
+          <div class="divide-y divide-white/[0.06] text-sm">
+            <div class="py-3 flex items-center justify-between gap-4">
+              <span class="text-zinc-300">Открыть новую вкладку</span>
+              <div class="flex items-center gap-1 font-mono text-xs">
+                <kbd class="kbd-key px-2 py-1 rounded text-zinc-200">Ctrl</kbd>
+                <span class="text-zinc-500">+</span>
+                <kbd class="kbd-key px-2 py-1 rounded text-zinc-200">T</kbd>
+              </div>
+            </div>
+
+            <div class="py-3 flex items-center justify-between gap-4">
+              <span class="text-zinc-300">Закрыть текущую вкладку</span>
+              <div class="flex items-center gap-1 font-mono text-xs">
+                <kbd class="kbd-key px-2 py-1 rounded text-zinc-200">Ctrl</kbd>
+                <span class="text-zinc-500">+</span>
+                <kbd class="kbd-key px-2 py-1 rounded text-zinc-200">W</kbd>
+              </div>
+            </div>
+
+            <div class="py-3 flex items-center justify-between gap-4">
+              <span class="text-zinc-300">Фокус на адресную строку</span>
+              <div class="flex items-center gap-1 font-mono text-xs">
+                <kbd class="kbd-key px-2 py-1 rounded text-zinc-200">Ctrl</kbd>
+                <span class="text-zinc-500">+</span>
+                <kbd class="kbd-key px-2 py-1 rounded text-zinc-200">L</kbd>
+              </div>
+            </div>
+
+            <div class="py-3 flex items-center justify-between gap-4">
+              <span class="text-zinc-300">Переключить режим Split View</span>
+              <div class="flex items-center gap-1 font-mono text-xs">
+                <kbd class="kbd-key px-2 py-1 rounded text-zinc-200">Ctrl</kbd>
+                <span class="text-zinc-500">+</span>
+                <kbd class="kbd-key px-2 py-1 rounded text-zinc-200">Shift</kbd>
+                <span class="text-zinc-500">+</span>
+                <kbd class="kbd-key px-2 py-1 rounded text-zinc-200">S</kbd>
+              </div>
+            </div>
+
+            <div class="py-3 flex items-center justify-between gap-4">
+              <span class="text-zinc-300">Переключение между вкладками</span>
+              <div class="flex items-center gap-1 font-mono text-xs">
+                <kbd class="kbd-key px-2 py-1 rounded text-zinc-200">Ctrl</kbd>
+                <span class="text-zinc-500">+</span>
+                <kbd class="kbd-key px-2 py-1 rounded text-zinc-200">Tab</kbd>
+              </div>
+            </div>
+
+            <div class="py-3 flex items-center justify-between gap-4">
+              <span class="text-zinc-300">Обновить страницу</span>
+              <div class="flex items-center gap-1 font-mono text-xs">
+                <kbd class="kbd-key px-2 py-1 rounded text-zinc-200">Ctrl</kbd>
+                <span class="text-zinc-500">+</span>
+                <kbd class="kbd-key px-2 py-1 rounded text-zinc-200">R</kbd>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- Секция загрузки и системных требований -->
+  <section id="download" class="py-20 sm:py-28 border-t border-white/[0.06] relative overflow-hidden">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+      <div class="glass-card rounded-3xl p-8 sm:p-12 border-orange-500/20 relative overflow-hidden">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-500/10 border border-orange-500/20 text-orange-400 text-xs font-mono mb-5">
+          Открытая бета-версия • v0.1.0-beta
+        </div>
+
+        <h2 class="text-3xl sm:text-4xl font-bold text-white tracking-tight">
+          Попробуйте Oxion на Windows 11 уже сегодня
+        </h2>
+        <p class="mt-4 text-zinc-400 text-sm sm:text-base max-w-xl mx-auto">
+          Портативная сборка не требует сложной установки — распакуйте архив и запустите <code class="text-zinc-200 font-mono">oxion.exe</code>. Проект открыт для отзывов и баг-репортов на GitHub.
+        </p>
+
+        <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
+          <button onclick="openDownloadModal()" class="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-2xl text-base font-semibold text-white bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-400 hover:to-amber-500 shadow-xl shadow-orange-500/25 transition-all cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            <span>Скачать Oxion-v0.1.0-beta-win64.zip</span>
+          </button>
+        </div>
+
+        <!-- Системные требования -->
+        <div class="mt-10 pt-8 border-t border-white/[0.08] grid grid-cols-1 sm:grid-cols-3 gap-4 text-left">
+          <div class="p-3.5 rounded-xl bg-black/30 border border-white/[0.05]">
+            <div class="text-xs font-mono text-zinc-500">Операционная система</div>
+            <div class="text-sm font-semibold text-zinc-200 mt-1">Windows 11 / Windows 10 (x64)</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-black/30 border border-white/[0.05]">
+            <div class="text-xs font-mono text-zinc-500">Среда выполнения</div>
+            <div class="text-sm font-semibold text-zinc-200 mt-1">Microsoft Edge WebView2</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-black/30 border border-white/[0.05]">
+            <div class="text-xs font-mono text-zinc-500">Лицензия и статус</div>
+            <div class="text-sm font-semibold text-zinc-200 mt-1">Apache-2.0 • Open Beta</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Футер -->
+  <footer class="border-t border-white/[0.06] py-10 bg-[#070709]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-zinc-500">
+      <div class="flex items-center gap-2.5">
+        <div class="w-6 h-6 rounded-lg bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white font-bold text-xs">
+          O
+        </div>
+        <span class="text-zinc-300 font-medium">Oxion Browser</span>
+        <span>•</span>
+        <span>Apache-2.0 • Rust для Windows 11</span>
+      </div>
+      <div class="flex items-center gap-6">
+        <a href="#features" class="hover:text-zinc-300 transition-colors">Возможности</a>
+        <a href="#architecture" class="hover:text-zinc-300 transition-colors">Стек</a>
+        <a href="https://github.com/dimademidov371-gif/oxion-browser-open-beta" target="_blank" rel="noopener noreferrer" class="hover:text-zinc-300 transition-colors">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Модальное окно загрузки -->
+  <div id="download-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="w-full max-w-lg rounded-2xl bg-[#11131a] border border-white/15 p-6 sm:p-7 shadow-2xl relative">
+      <button onclick="closeDownloadModal()" class="absolute top-4 right-4 p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer">
+        ✕
+      </button>
+
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-10 h-10 rounded-xl bg-orange-500/15 border border-orange-500/30 flex items-center justify-center text-orange-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+        </div>
+        <div>
+          <h3 class="text-lg font-bold text-white">Загрузка Oxion v0.1.0-beta</h3>
+          <p class="text-xs text-zinc-400">Windows 11 / 10 (64-bit Portable ZIP)</p>
+        </div>
+      </div>
+
+      <div class="p-4 rounded-xl bg-[#090b10] border border-white/[0.07] space-y-2.5 text-xs font-mono mb-5">
+        <div class="flex justify-between">
+          <span class="text-zinc-500">Файл:</span>
+          <span class="text-zinc-200">Oxion-v0.1.0-beta-win64.zip</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-zinc-500">Размер:</span>
+          <span class="text-zinc-200">14.2 МБ (oxion.exe)</span>
+        </div>
+        <div class="pt-2 border-t border-white/[0.06]">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-zinc-500">SHA-256:</span>
+            <button onclick="copyChecksum()" id="copy-sha-btn" class="text-orange-400 hover:text-orange-300 cursor-pointer">Копировать</button>
+          </div>
+          <div id="sha-hash" class="text-[11px] text-zinc-400 break-all">
+            e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+          </div>
+        </div>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200/90 leading-relaxed mb-6">
+        <strong>Примечание для Open Beta:</strong> Для работы требуется Microsoft Edge WebView2 Runtime (предустановлен в Windows 11). При первом запуске браузер создаст профиль в <code class="font-mono text-amber-300">%LOCALAPPDATA%\Oxion\</code>.
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-3">
+        <a href="https://github.com/dimademidov371-gif/oxion-browser-open-beta/releases" target="_blank" rel="noopener noreferrer" onclick="closeDownloadModal()" class="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-400 hover:to-amber-500 transition-all">
+          <span>Перейти к GitHub Releases</span>
+        </a>
+        <button onclick="closeDownloadModal()" class="px-4 py-3 rounded-xl text-sm font-medium text-zinc-300 bg-white/[0.05] hover:bg-white/[0.1] transition-colors cursor-pointer">
+          Закрыть
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Интерактивная логика страницы и демо-браузера -->
+  <script>
+    // Данные для рабочих пространств и вертикальных вкладок
+    const workspacesData = {
+      home: {
+        name: 'Дом',
+        tabs: [
+          {
+            id: 'github-oxion',
+            title: 'GitHub — dimademidov371-gif/oxion-browser-open-beta',
+            url: 'https://github.com/dimademidov371-gif/oxion-browser-open-beta',
+            icon: '🦀',
+            blocked: 0,
+            desc: 'Репозиторий открытой беты Oxion v0.1.0 на Rust (tao, wry, adblock) под лицензией Apache-2.0. Набросок-макет UI на сайте не гарантирует полного совпадения с текущим окном.',
+            cards: [
+              { code: 'cargo build --release', text: 'Портативная сборка oxion.exe для Windows 11 / 10 (x64).' },
+              { code: 'tao + wry + WebView2', text: 'Нативное окно Windows и системный WebView2 без лишнего рантайма.' }
+            ]
+          },
+          {
+            id: 'rust-book',
+            title: 'The Rust Programming Language',
+            url: 'https://doc.rust-lang.org/book/',
+            icon: '📚',
+            blocked: 4,
+            desc: 'Официальная документация Rust. Вкладка в рабочем пространстве «Дом» для заметок и проверки изменений.',
+            cards: [
+              { code: 'adblock crate', text: 'Фильтрация запросов на уровне движка без внешних расширений.' },
+              { code: 'Apache-2.0', text: 'Открытая лицензия репозитория и исходного кода.' }
+            ]
+          }
+        ]
+      },
+      work: {
+        name: 'Работа',
+        tabs: [
+          {
+            id: 'work-docs',
+            title: 'Релиз v0.1.0-beta — Чек-лист',
+            url: 'https://github.com/dimademidov371-gif/oxion-browser-open-beta/releases',
+            icon: '📋',
+            blocked: 12,
+            desc: 'Рабочее пространство «Работа» отделяет задачи релиза, заметки по сборке и баг-репорты от остальных вкладок.',
+            cards: [
+              { code: 'Workspace Isolation', text: 'Переключение между пространствами Дом, Работа и Игры.' },
+              { code: '%LOCALAPPDATA%\\Oxion\\', text: 'Локальное хранение сессий и параметров запуска.' }
+            ]
+          }
+        ]
+      },
+      games: {
+        name: 'Игры',
+        tabs: [
+          {
+            id: 'steam-store',
+            title: 'Steam — Закреплённые ссылки',
+            url: 'https://store.steampowered.com/',
+            icon: '🎮',
+            blocked: 18,
+            desc: 'Рабочее пространство «Игры» для лаунчеров, вики и быстрых закладок без смешивания с кодом.',
+            cards: [
+              { code: 'Split View', text: 'Две панели рядом в концепт-макете для гайдов и заметок.' },
+              { code: 'Концепт UI', text: 'Фактический внешний вид вкладок в v0.1.0-beta может отличаться.' }
+            ]
+          }
+        ]
+      }
+    };
+
+    let currentWorkspace = 'home';
+    let currentTabIndex = 0;
+    let isSplitView = false;
+    let isAdblockEnabled = true;
+
+    // Рендер списка вертикальных вкладок
+    function renderTabs() {
+      const ws = workspacesData[currentWorkspace];
+      const listEl = document.getElementById('vertical-tabs-list');
+      listEl.innerHTML = '';
+
+      ws.tabs.forEach((tab, index) => {
+        const isActive = index === currentTabIndex;
+        const btn = document.createElement('button');
+        btn.onclick = () => selectTab(index);
+        btn.className = `w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs transition-all cursor-pointer ${
+          isActive
+            ? 'bg-white/[0.09] text-white font-medium border border-white/10 shadow-sm'
+            : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]'
+        }`;
+
+        btn.innerHTML = `
+          <div class="flex items-center gap-2.5 truncate">
+            <span class="text-sm shrink-0">${tab.icon}</span>
+            <span class="truncate">${tab.title}</span>
+          </div>
+          ${isActive ? '<span class="w-1.5 h-1.5 rounded-full bg-orange-400 shrink-0"></span>' : ''}
+        `;
+        listEl.appendChild(btn);
+      });
+
+      updateViewport();
+    }
+
+    // Обновление содержимого активной вкладки
+    function updateViewport() {
+      const ws = workspacesData[currentWorkspace];
+      const tab = ws.tabs[currentTabIndex] || ws.tabs[0];
+
+      document.getElementById('browser-url').textContent = tab.url;
+      document.getElementById('pane1-title').textContent = tab.title;
+      document.getElementById('pane1-desc').textContent = tab.desc;
+      document.getElementById('pane1-badge').textContent = `Workspace: ${ws.name}`;
+
+      // Обновление счётчика Adblock
+      const blockedTotal = isAdblockEnabled ? (tab.blocked + 24) : 0;
+      document.getElementById('adblock-count').textContent = isAdblockEnabled ? blockedTotal : 'OFF';
+      
+      const statusEl = document.getElementById('pane1-adblock-status');
+      const sidebarBlocksEl = document.getElementById('sidebar-blocks');
+      if (isAdblockEnabled) {
+        statusEl.textContent = `✓ Заблокировано ${blockedTotal} трекеров (демо)`;
+        statusEl.className = 'text-[11px] font-mono text-emerald-400';
+        if (sidebarBlocksEl) sidebarBlocksEl.textContent = String(blockedTotal);
+      } else {
+        statusEl.textContent = '⚠ Adblock отключён для страницы';
+        statusEl.className = 'text-[11px] font-mono text-zinc-500';
+        if (sidebarBlocksEl) sidebarBlocksEl.textContent = '0';
+      }
+
+      // Карточки внутри контента
+      const contentEl = document.getElementById('pane1-content');
+      contentEl.innerHTML = tab.cards.map(c => `
+        <div class="p-3.5 rounded-lg bg-[#0b0d13] border border-white/[0.06]">
+          <div class="text-xs font-mono text-orange-400 mb-1">${c.code}</div>
+          <div class="text-xs text-zinc-400">${c.text}</div>
+        </div>
+      `).join('');
+    }
+
+    // Переключение рабочего пространства
+    function switchWorkspace(wsKey) {
+      currentWorkspace = wsKey;
+      currentTabIndex = 0;
+
+      document.querySelectorAll('.ws-btn').forEach(btn => {
+        btn.className = 'ws-btn px-2 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-white transition-all cursor-pointer';
+      });
+      const activeBtn = document.getElementById(`ws-btn-${wsKey}`);
+      activeBtn.className = 'ws-btn px-2 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer bg-orange-500/20 text-orange-300 border border-orange-500/30';
+
+      renderTabs();
+    }
+
+    // Выбор вкладки
+    function selectTab(index) {
+      currentTabIndex = index;
+      renderTabs();
+    }
+
+    // Добавление новой демо-вкладки
+    function addDemoTab() {
+      const ws = workspacesData[currentWorkspace];
+      if (ws.tabs.length >= 5) {
+        ws.tabs.pop();
+      }
+      const newNum = ws.tabs.length + 1;
+      ws.tabs.push({
+        id: `new-tab-${Date.now()}`,
+        title: `Новая вкладка #${newNum}`,
+        url: 'oxion://newtab',
+        icon: '🌐',
+        blocked: 5,
+        desc: 'Мгновенно созданная вкладка в текущем рабочем пространстве. Готова к поиску или вводу адреса по Ctrl+L.',
+        cards: [
+          { code: 'Ctrl + T', text: 'Быстрое создание новой вкладки в активном Workspace.' },
+          { code: 'Ctrl + Shift + S', text: 'Откройте вторую страницу рядом в режиме Split View.' }
+        ]
+      });
+      currentTabIndex = ws.tabs.length - 1;
+      renderTabs();
+    }
+
+    // Переключение Split View
+    function toggleSplitView() {
+      isSplitView = !isSplitView;
+      const viewport = document.getElementById('browser-viewport');
+      const pane2 = document.getElementById('pane-secondary');
+      const btn = document.getElementById('split-toggle-btn');
+
+      if (isSplitView) {
+        viewport.classList.remove('grid-cols-1');
+        viewport.classList.add('grid-cols-1', 'lg:grid-cols-2');
+        pane2.classList.remove('hidden');
+        pane2.classList.add('flex');
+        btn.classList.add('bg-indigo-500/20', 'text-indigo-300', 'border-indigo-500/40');
+      } else {
+        viewport.classList.remove('lg:grid-cols-2');
+        pane2.classList.add('hidden');
+        pane2.classList.remove('flex');
+        btn.classList.remove('bg-indigo-500/20', 'text-indigo-300', 'border-indigo-500/40');
+      }
+    }
+
+    // Переключение щита Adblock
+    function toggleAdblock() {
+      isAdblockEnabled = !isAdblockEnabled;
+      const btn = document.getElementById('adblock-toggle-btn');
+      if (isAdblockEnabled) {
+        btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono bg-orange-500/15 text-orange-400 border border-orange-500/30 hover:bg-orange-500/25 transition-all cursor-pointer';
+      } else {
+        btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono bg-white/[0.04] text-zinc-500 border border-white/[0.08] hover:text-zinc-300 transition-all cursor-pointer';
+      }
+      updateViewport();
+    }
+
+    // Имитация навигации вперёд/назад
+    function simulateNav(dir) {
+      const ws = workspacesData[currentWorkspace];
+      if (dir === 'back') {
+        currentTabIndex = (currentTabIndex - 1 + ws.tabs.length) % ws.tabs.length;
+      } else {
+        currentTabIndex = (currentTabIndex + 1) % ws.tabs.length;
+      }
+      renderTabs();
+    }
+
+    // Имитация перезагрузки страницы
+    function simulateReload() {
+      const icon = document.getElementById('reload-icon');
+      icon.style.transform = 'rotate(360deg)';
+      setTimeout(() => {
+        icon.style.transform = 'rotate(0deg)';
+      }, 500);
+    }
+
+    // Модальное окно загрузки
+    function openDownloadModal() {
+      const modal = document.getElementById('download-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDownloadModal() {
+      const modal = document.getElementById('download-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // Копирование SHA-256 хеша
+    function copyChecksum() {
+      const hashText = document.getElementById('sha-hash').textContent.trim();
+      const tempInput = document.createElement('textarea');
+      tempInput.value = hashText;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+
+      const copyBtn = document.getElementById('copy-sha-btn');
+      copyBtn.textContent = 'Скопировано ✓';
+      setTimeout(() => {
+        copyBtn.textContent = 'Копировать';
+      }, 2000);
+    }
+
+    // Закрытие модалки по клику на фон или Escape
+    document.getElementById('download-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'download-modal') closeDownloadModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeDownloadModal();
+    });
+
+    // Инициализация при загрузке
+    renderTabs();
+  </script>
+</body>
+</html>
